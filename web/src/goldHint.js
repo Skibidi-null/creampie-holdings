@@ -50,7 +50,7 @@ export function goldHint(buys, price, sig, outlookDir) {
   if (sig) {
     score += sig.level === 'good' ? 1 : sig.level === 'wait' ? -1 : 0;
     const top = sig.reasons.filter((r) => !/when you bought|past buys/.test(r.text)).slice(0, 2);
-    for (const r of top) reasons.push({ ...r, text: r.text + ' (price history)' });
+    for (const r of top) reasons.push(st ? { ...r, text: r.text + ' (price history)' } : r);
   }
   if (outlookDir === 'down') reasons.push({ good: false, text: 'The live outlook leans down, so it could get cheaper first' });
   if (outlookDir === 'up') reasons.push({ good: true, text: 'The live outlook leans up' });

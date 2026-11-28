@@ -36,6 +36,7 @@ jobs:
           TOPIC: ${{ secrets.TOPIC }}
           STATE_FILE: ../state/state.json
           NEWS_FILE: ../docs/news.json
+          FORCE_WATCHDOG: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: node check.mjs
       - name: Save alert state
         if: always()
