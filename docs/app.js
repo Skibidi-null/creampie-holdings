@@ -1358,7 +1358,7 @@ typeof globalThis>"u"&&(self.globalThis=self);var $r=function(t){return t=Math.t
     <span class=${`wds ${e}`}>${e==="buy"?"BUY":e==="sell"?"SELL":(t.type||"").toUpperCase().slice(0,5)}</span>
     <div class="grow" style="min-width:0">
       <div style="font-weight:600;font-size:14px">${t.ticker?c`<a href=${"#/asset/"+encodeURIComponent(t.ticker)}>${t.ticker}</a> · `:""}<span style="font-weight:500">${t.asset}</span></div>
-      <div class="hint">${t.who}${t.sd?` (${t.sd})`:""}${t.owner&&t.owner!=="self"?` \xB7 ${{JT:"joint",SP:"spouse",DC:"child"}[t.owner]||t.owner}`:""} · ${t.amount}</div>
+      <div class="hint">${t.who}${t.sd?` (${t.sd})`:""}${t.owner&&!/^self$/i.test(t.owner)?` \xB7 ${({JT:"joint",SP:"spouse",DC:"child"}[t.owner]||t.owner).toLowerCase()}`:""} · ${t.amount}</div>
       <div class="hint">Traded ${Cs(t.date)} · filed ${Cs(t.filed)} · <a href=${t.url} target="_blank" rel="noopener">filing</a></div>
     </div>
   </div>`}function wm({wd:t,f:e}){let s=t.house||{},a=t.senate||{},n=[...s.trades||[],...a.trades||[]].filter(l=>l.kind!=="GS"&&l.kind!=="CS"&&(l.ticker?e(l.ticker):!0)).sort((l,d)=>(d.filed+d.date).localeCompare(l.filed+l.date)),[o,i]=b(40),r=(s.filings||[]).filter(l=>l.scanned);return c`<div>

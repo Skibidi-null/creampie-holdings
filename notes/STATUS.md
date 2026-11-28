@@ -129,8 +129,9 @@ Additive only: settings.notify (defaults all on), accounts[].hidden, cats[].hidd
 ## Tests (28 Nov)
 - tools/e2e21.mjs 39/39 (v1 and v2 seeds), tools/unit.mjs 15/15, tools/t212test.mjs 16/16.
 - tools/e2e.mjs 61/65 before and after this round (same 4 old failures on the previous build too: ladder, drawn line, section currency, freedom NaN; freedom NaN fixed now).
-- WebKit (Playwright 1.48 webkit-2083) could not start on this PC (missing libicu66), so iPhone was checked at iPhone size in Chromium + the safari15 build target only.
+- WebKit (Playwright 1.48 webkit-2083) could not start on this PC (missing libicu66), so iPhone was checked at iPhone size in Chromium + the safari15 build target only. iPhone has no home-screen widget (web app limit); it gets the Home gold card. iPhone watcher alerts go through push.js + check.mjs (new kinds included).
 ## Left / not possible
-- US Senate trades: efdsearch.senate.gov answers 403 to automated access (tried; the job keeps trying every 6 h and the app says "not available").
+- US Senate trades: work from the GitHub runner (efdsearch.senate.gov e-filed PTRs, 146 trades on 28 Nov). From this PC the site answers 403. If it starts blocking the runner, the app says "not available".
 - relay/worker.js has a new /pub route (Google News + SEC company search for any ticker). NOT deployed (deploy needs the user: cd relay && npx wrangler deploy). Until then company news/insiders come from the job for ~60 popular tickers + jet companies + tickers in iPhone alerts.
-- Jets: OpenSky worked from this PC; check the Actions log that it also works from GitHub runners (else adsb.lol is used).
+- Jets: OpenSky works from the GitHub runner too (checked 28 Nov). The flight log fills over days.
+- Android 2.1.0 tested on note8: in-app updater 2.0.2 to 2.1.0 (setting kept), BTC "above 1000" alert fired from the background worker AND in the app (notes/screens-v2/android/note8_210_*.png). Manual runs of the job (workflow_dispatch) force a full watchdog refresh.

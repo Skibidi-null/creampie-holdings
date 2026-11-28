@@ -55,7 +55,7 @@ function TradeRow({ t }) {
     <span class=${`wds ${side}`}>${side === 'buy' ? 'BUY' : side === 'sell' ? 'SELL' : (t.type || '').toUpperCase().slice(0, 5)}</span>
     <div class="grow" style="min-width:0">
       <div style="font-weight:600;font-size:14px">${t.ticker ? html`<a href=${'#/asset/' + encodeURIComponent(t.ticker)}>${t.ticker}</a> · ` : ''}<span style="font-weight:500">${t.asset}</span></div>
-      <div class="hint">${t.who}${t.sd ? ` (${t.sd})` : ''}${t.owner && t.owner !== 'self' ? ` · ${{ JT: 'joint', SP: 'spouse', DC: 'child' }[t.owner] || t.owner}` : ''} · ${t.amount}</div>
+      <div class="hint">${t.who}${t.sd ? ` (${t.sd})` : ''}${t.owner && !/^self$/i.test(t.owner) ? ` · ${({ JT: 'joint', SP: 'spouse', DC: 'child' }[t.owner] || t.owner).toLowerCase()}` : ''} · ${t.amount}</div>
       <div class="hint">Traded ${dShort(t.date)} · filed ${dShort(t.filed)} · <a href=${t.url} target="_blank" rel="noopener">filing</a></div>
     </div>
   </div>`;
