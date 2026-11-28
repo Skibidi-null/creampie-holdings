@@ -25,7 +25,7 @@ export function parseQuotes(json) {
     const x = q.ExtendedMktQuote;
     out[q.symbol] = {
       last, chg, pct, prev, hi52: n(q.yrhiprice), lo52: n(q.yrloprice), time: Number.isFinite(t) ? t : null, name: q.name, open: q.curmktstatus === 'REG_MKT',
-      status: q.curmktstatus || null, cur: q.currencyCode || null, pe: n(q.pe), mcap: q.mktcapView || null, vol: q.volume || null, divYield: q.dividendyield || null, eps: n(q.eps),
+      status: q.curmktstatus || null, cur: q.currencyCode || null, pe: n(q.pe), mcap: q.mktcapView || null, vol: q.volume || null, divYield: q.dividendyield || null, eps: n(q.eps), fpe: n(q.fpe), beta: n(q.beta), rev: q.revenuettm || null, margin: q.NETPROFTTM || null,
       ext: x && n(x.last) != null ? { type: x.type, last: n(x.last), chg: n(x.change), pct: n(x.change_pct) } : null,
     };
   }

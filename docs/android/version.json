@@ -1,8 +1,8 @@
 {
- "versionCode": 6,
- "versionName": "2.0.2",
- "url": "https://skibidi-null.github.io/creampie-holdings/android/CreampieHoldings-2.0.2.apk",
- "sha256": "68a70e927d519db987a0e247b30bfa67e110919ddfc9e17bea4837cef87fe03b",
- "size": 1134705,
- "notes": "2.0.2: widgets fill every size (bigger text, more rows, larger gauges), choose the assets for Signal (up to 4) and Watchlist widgets with EDIT, prices refresh on unlock and on tap ('updated' time shown), plus a living animated background."
+ "versionCode": 7,
+ "versionName": "2.1.0",
+ "url": "https://skibidi-null.github.io/creampie-holdings/android/CreampieHoldings-2.1.0.apk",
+ "sha256": "276e63747aa984cc06a1ab7e1d600c7ed15429a01a6301db2edacab3909083ff",
+ "size": 1137789,
+ "notes": "2.1.0: background alerts for company news, insider trades and US politicians' trades (use Watch on any stock), a new price alert now fires at once if the price is already past your level, widgets can score any asset you pick."
 }

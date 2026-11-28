@@ -271,8 +271,8 @@ export function Freedom() {
   return html`<div class="screen stagger">
     <${Back} title="Freedom number" hint="When your money could pay for your life" onBack=${() => history.back()} />
     <div class="holo"><div class="in"><div class="content"><span class="label">Your freedom number</span><div class="nw-big" style="font-size:34px"><${Money} v=${target} d=${0} /></div>
-      <div class="hint" style="margin-top:8px">${v >= target ? `Reachable in about ${yrs} year${yrs === 1 ? '' : 's'} (around ${new Date().getFullYear() + yrs})` : 'Not reached within 60 years with these numbers'} · now ${Math.round((now / target) * 100)}% there</div>
-      <div class="bar ok" style="margin-top:10px"><i style=${{ width: Math.min(100, (now / target) * 100) + '%' }}></i></div></div></div></div>
+      <div class="hint" style="margin-top:8px">${v >= target ? `Reachable in about ${yrs} year${yrs === 1 ? '' : 's'} (around ${new Date().getFullYear() + yrs})` : 'Not reached within 60 years with these numbers'} · now ${target ? Math.round((now / target) * 100) : 0}% there</div>
+      <div class="bar ok" style="margin-top:10px"><i style=${{ width: (target ? Math.min(100, (now / target) * 100) : 0) + '%' }}></i></div></div></div></div>
     <div class="card chartbox"><${SeriesChart} data=${pts} height=${200} fmt=${(x) => Math.round(convert(x, 'PLN') || x).toLocaleString('pl-PL')} baseline=${target} /></div>
     <div class="card">
       <${Field} label=${`Yearly spending (zł). Your last months suggest ${money(avgSpend * 12, 'PLN', 0)}`}><${NumInput} value=${f.spend ? String(f.spend) : ''} placeholder=${String(Math.round(avgSpend * 12))} onInput=${(x) => P({ spend: parseNum(x) || 0 })} /><//>

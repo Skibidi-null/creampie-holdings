@@ -10,11 +10,14 @@ const webpush = createRequire(import.meta.url)('web-push');
 import { computeSignals, parseQuotes, QUOTE_URL, SYMS } from '../web/src/signals.js';
 import { prep, techScoreAt } from '../web/src/score.js';
 import { refreshMacro } from './macro.mjs';
+import { refreshWatchdog } from './watchdog.mjs';
 
 const { VAPID_PUBLIC, VAPID_PRIVATE, CFG_PRIVATE, TOPIC } = process.env;
 const STATE = process.env.STATE_FILE || 'state/state.json';
 const NEWS = process.env.NEWS_FILE || 'docs/news.json';
 const MACRO = process.env.MACRO_FILE || NEWS.replace(/news\.json$/, 'macro.json');
+const WATCHDOG = NEWS.replace(/news\.json$/, 'watchdog.json');
+const COMPANY = NEWS.replace(/news\.json$/, 'company.json');
 const APP_URL = 'https://skibidi-null.github.io/creampie-holdings/';
 const OZ = 31.1034768;
 const now = Date.now();
@@ -133,6 +136,26 @@ async function refreshNews() {
   const out = [...gold.slice(0, 28), ...other.slice(0, 12)].sort((a, b) => b.date.localeCompare(a.date));
   return out;
 }
+// gold mining news (miners, mines, production, deals), shown as its own list
+const MINING_Q = ['gold mining', 'gold miners stocks', 'gold mine production', 'Newmont OR Barrick OR Agnico Eagle gold'];
+async function refreshMining() {
+  const items = new Map();
+  for (const q of MINING_Q) {
+    try {
+      const xml = await (await fetch(`https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:2d')}&hl=en-US&gl=US&ceid=US:en`, { headers: { 'User-Agent': 'Mozilla/5.0' } })).text();
+      for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+        const get = (t) => { const x = m[1].match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)); return x ? decode(x[1]) : ''; };
+        let title = get('title'); const source = get('source') || 'News';
+        if (title.endsWith(' - ' + source)) title = title.slice(0, -(source.length + 3));
+        const date = new Date(get('pubDate')).toISOString();
+        if (now - Date.parse(date) > 48 * 3600e3 || !/gold|mine|mining|miner/i.test(title)) continue;
+        const key = title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 80);
+        if (!items.has(key)) items.set(key, { id: crypto.createHash('sha1').update(key).digest('hex').slice(0, 10), title, source, link: get('link'), date });
+      }
+    } catch (e) { log('mining query failed', q, e.message); }
+  }
+  return [...items.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 20);
+}
 
 // ---------- watchlist prices (cached per run) ----------
 const pxCache = new Map();
@@ -176,7 +199,9 @@ if (newsAge > 55 * 60e3 || process.env.FORCE_NEWS) {
   try {
     const items = await refreshNews();
     if (items.length) {
-      news = { updated: new Date(now).toISOString(), hours: 48, items };
+      let mining = (newsFile && newsFile.mining) || [];
+      try { const m = await refreshMining(); if (m.length) mining = m; } catch (e) { log('mining error', e.message); }
+      news = { updated: new Date(now).toISOString(), hours: 48, items, mining };
       fs.writeFileSync(NEWS, JSON.stringify(news));
       log('news', items.length, 'items');
     }
@@ -237,6 +262,26 @@ if (news) {
 
 if (VAPID_PUBLIC && VAPID_PRIVATE) webpush.setVapidDetails(APP_URL, VAPID_PUBLIC, VAPID_PRIVATE);
 
+// watchdog (politicians, insiders, company jets, company pages): before the alerts so they can use it
+const alertSyms = [];
+for (const dev of Object.values(state.devices)) for (const al of (dev.cfg && dev.cfg.alerts) || []) if (/^[A-Z][A-Z.\-]{0,6}$/.test(al.sym)) alertSyms.push(al.sym);
+let wd = null, comp = null;
+try { wd = await refreshWatchdog(WATCHDOG, COMPANY, state, alertSyms, now); } catch (e) { log('watchdog error', e.message); }
+try { comp = JSON.parse(fs.readFileSync(COMPANY, 'utf8')); } catch {}
+// new public events for one ticker: insider trades, politicians' trades, news (ids are stable strings)
+function eventsFor(kind, sym) {
+  const out = [];
+  if (kind === 'insider') {
+    const rows = [...((((comp || {}).by || {})[sym] || {}).ins || []), ...((wd && wd.insiders && [...(wd.insiders.buys || []), ...(wd.insiders.sells || [])]) || []).filter((r) => r.sym === sym)];
+    for (const r of rows) out.push({ id: `${r.filed}|${r.who}|${r.value}`, title: `${sym}: insider ${r.side === 'buy' ? 'bought' : 'sold'} $${Math.round(r.value || 0).toLocaleString('en-US')}`, body: `${r.who}${r.title ? ' (' + r.title + ')' : ''}, traded ${r.traded}. Source: SEC Form 4 via OpenInsider.` });
+  } else if (kind === 'politician') {
+    for (const t of [...((wd && wd.house && wd.house.trades) || []), ...((wd && wd.senate && wd.senate.trades) || [])]) if (t.ticker === sym) out.push({ id: `${t.url}|${t.date}|${t.type}|${t.amount}`, title: `${sym}: ${t.who} ${/buy/.test(t.type) ? 'bought' : /sell/.test(t.type) ? 'sold' : t.type}`, body: `${t.amount}, trade date ${t.date}, filed ${t.filed}. Source: ${t.ch} disclosure (STOCK Act).` });
+  } else if (kind === 'news') {
+    for (const n of ((((comp || {}).by || {})[sym] || {}).news || [])) if (now - Date.parse(n.d) < 12 * 3600e3) out.push({ id: n.l, title: `${sym} news`, body: `${n.t} (${n.s})` });
+  }
+  return out;
+}
+
 const dayAgo = now - 24 * 3600e3;
 const recent = state.samples.filter((x) => x[0] >= dayAgo);
 const coverage = recent.length ? now - recent[0][0] : 0;
@@ -293,6 +338,17 @@ for (const [id, dev] of Object.entries(state.devices)) {
       const fmt = (v) => (v >= 1 ? (+v).toFixed(2) : (+v).toPrecision(4));
       const url = APP_URL + '#/asset/' + encodeURIComponent(al.sym);
       const push = (title, body) => { if (quiet && !al.urgent) { st.quietSkip = now; return; } sends.push({ title, body, url, tag: 'al-' + al.id }); };
+      if (['insider', 'politician', 'news'].includes(al.kind)) {
+        const ev = eventsFor(al.kind, al.sym);
+        st.seen ||= [];
+        const fresh = ev.filter((e) => !st.seen.includes(e.id));
+        if (st.init) {
+          st.day ||= ''; if (st.day !== L.date) { st.day = L.date; st.n = 0; }
+          for (const e of fresh.slice(0, 2)) if ((st.n || 0) < (al.kind === 'news' ? 3 : 5)) { push(e.title, e.body); st.n = (st.n || 0) + 1; }
+        }
+        st.init = 1; st.seen = [...st.seen, ...fresh.map((e) => e.id)].slice(-150);
+        continue;
+      }
       const px = await assetPrice(al.sym); if (px == null) continue;
       let side = null, title = '', body = `Now ${fmt(px)}. Your alert.`;
       if (al.kind === 'above') { side = px >= al.a ? 1 : px < al.a * 0.997 ? 0 : st.s; title = `${al.name} is above ${fmt(al.a)}`; }
@@ -301,7 +357,8 @@ for (const [id, dev] of Object.entries(state.devices)) {
       else if (al.kind === 'move') { const b = await dailyBars(al.sym); if (b.length < (al.days || 1) + 1) continue; const ref = b[b.length - 1 - (al.days || 1)].close; const ch = ((px - ref) / ref) * 100; const want = Math.abs(al.pct || 5); side = (al.dir === 'down' ? ch <= -want : al.dir === 'up' ? ch >= want : Math.abs(ch) >= want) ? 1 : 0; title = `${al.name} ${ch >= 0 ? 'up' : 'down'} ${Math.abs(ch).toFixed(1)}% in ${al.days === 1 ? 'a day' : al.days + ' days'}`; }
       else if (al.kind === 'score') { const sc = techScore(await dailyBars(al.sym), px); if (sc == null) continue; const sty = c.style || { buy: 60, sell: 40 }; const v = sc >= sty.buy ? 'buy' : sc <= sty.sell ? 'sell' : 'hold'; side = al.dir === 'any' ? v : (al.dir === 'sell' ? v === 'sell' : v === 'buy') ? 1 : 0; title = `${al.name}: technical signals now say ${v === 'buy' ? 'Buy' : v === 'sell' ? 'Sell' : 'Hold'}`; body = `Technical score ${sc}/100. Open the app for the full advisor reasons.`; if (al.dir === 'any') { if (st.s !== undefined && st.s !== side) push(title, body); st.s = side; continue; } }
       else continue;
-      if (side === 1 && st.s === 0 && (!al.once || !st.done)) { push(title, body); if (al.once) st.done = 1; }
+      const isNew = st.s === undefined && al.made && now - al.made < 30 * 60e3 && al.kind !== 'leave';
+      if (side === 1 && (st.s === 0 || isNew) && (!al.once || !st.done)) { push(title, body); if (al.once) st.done = 1; }
       st.s = side;
     }
   }

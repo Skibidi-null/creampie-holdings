@@ -21,7 +21,26 @@ export const KINDS = {
   move: { name: 'Moves by %', color: '#FF3CC8' },
   score: { name: 'Advisor signal', color: '#FFE36E' },
   volume: { name: 'Volume spike', color: '#A794FF' },
+  news: { name: 'Company news', color: '#9DF6FF' },
+  insider: { name: 'Insider trade', color: '#FF8F5C' },
+  politician: { name: 'Politician trade', color: '#5CF2FF' },
 };
+// which notification switch (Settings > Notifications) each kind belongs to
+export const KIND_GROUP = { above: 'price', below: 'price', enter: 'price', leave: 'price', move: 'move', score: 'signal', volume: 'volume', news: 'news', insider: 'insider', politician: 'politician' };
+export const notifyOn = (s, kind) => { const n = (s.settings && s.settings.notify) || {}; return n[KIND_GROUP[kind] || 'price'] !== false; };
+// one-tap "Watch" presets for a company or market
+export function watchPresets(sym, px, o = {}) {
+  const r = (v) => +(v >= 1000 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toPrecision(4));
+  const out = [];
+  if (o.below && px) out.push({ sym, kind: 'below', a: r(px * (1 - o.below / 100)), preset: 'below' });
+  if (o.above && px) out.push({ sym, kind: 'above', a: r(px * (1 + o.above / 100)), preset: 'above' });
+  if (o.move) out.push({ sym, kind: 'move', pct: o.move, days: 1, dir: 'both', preset: 'move' });
+  if (o.news) out.push({ sym, kind: 'news', preset: 'news' });
+  if (o.insider) out.push({ sym, kind: 'insider', preset: 'insider' });
+  if (o.politician) out.push({ sym, kind: 'politician', preset: 'politician' });
+  if (o.signal) out.push({ sym, kind: 'score', dir: 'any', preset: 'signal' });
+  return out;
+}
 export const describe = (al) => {
   const f = (v) => fmtPrice(v, al.sym);
   switch (al.kind) {
@@ -32,6 +51,9 @@ export const describe = (al) => {
     case 'move': return `${al.dir === 'down' ? 'Drops' : al.dir === 'up' ? 'Rises' : 'Moves'} ${al.pct}% in ${al.days === 1 ? 'a day' : al.days === 7 ? 'a week' : al.days + ' days'}`;
     case 'score': return al.dir === 'sell' ? 'Advisor score turns Sell' : al.dir === 'any' ? 'Advisor verdict changes' : 'Advisor score turns Buy';
     case 'volume': return `Volume above ${al.pct}x normal`;
+    case 'news': return 'New company news';
+    case 'insider': return 'A company insider buys or sells';
+    case 'politician': return 'A US politician trades it';
     default: return al.kind;
   }
 };
@@ -74,7 +96,7 @@ function fire(al, text) {
 const side = {};
 function checkPrice(q) {
   for (const al of get().alerts || []) {
-    if (!al.on) continue;
+    if (!al.on || !notifyOn(get(), al.kind)) continue;
     const x = q[al.sym]; if (!x || x.last == null) continue;
     // stale prices (older than 20 minutes) never trigger
     if (x.at && Date.now() - x.at > 20 * 60e3) continue;
@@ -104,7 +126,8 @@ function checkPrice(q) {
 // % move and volume averages need daily bars; checked every 5 minutes
 const volAvg = {};
 async function checkSlow() {
-  const list = (get().alerts || []).filter((x) => x.on);
+  const list = (get().alerts || []).filter((x) => x.on && notifyOn(get(), x.kind));
+  await checkEvents(list.filter((x) => ['news', 'insider', 'politician'].includes(x.kind)));
   for (const al of list) {
     try {
       if (al.kind === 'move') {
@@ -129,6 +152,37 @@ async function checkSlow() {
     } catch {}
   }
 }
+// public events for a ticker (from the online job's files next to the app); first look only remembers
+const SEEN = 'cp.evseen';
+async function siteJson(f) { try { const r = await fetch(f + '?t=' + Math.floor(Date.now() / 600e3), { cache: 'no-store' }); return r.ok ? r.json() : null; } catch { return null; } }
+export function eventsFor(kind, sym, comp, wd) {
+  const out = [];
+  const c = ((comp && comp.by) || {})[sym] || {};
+  if (kind === 'insider') {
+    const rows = [...(c.ins || []), ...(((wd && wd.insiders) ? [...(wd.insiders.buys || []), ...(wd.insiders.sells || [])] : []).filter((r) => r.sym === sym))];
+    for (const r of rows) out.push({ id: `${r.filed}|${r.who}|${r.value}`, text: `${sym}: insider ${r.side === 'buy' ? 'bought' : 'sold'} $${Math.round(r.value || 0).toLocaleString('en-US')} (${r.who})` });
+  } else if (kind === 'politician') {
+    for (const t of [...((wd && wd.house && wd.house.trades) || []), ...((wd && wd.senate && wd.senate.trades) || [])]) if (t.ticker === sym) out.push({ id: `${t.url}|${t.date}|${t.type}|${t.amount}`, text: `${sym}: ${t.who} ${/buy/.test(t.type) ? 'bought' : 'sold'} ${t.amount}` });
+  } else if (kind === 'news') {
+    for (const n of c.news || []) if (Date.now() - Date.parse(n.d) < 12 * 3600e3) out.push({ id: n.l, text: `${sym} news: ${n.t}` });
+  }
+  return out;
+}
+async function checkEvents(list) {
+  if (!list.length) return;
+  const [comp, wd] = await Promise.all([siteJson('company.json'), siteJson('watchdog.json')]);
+  if (!comp && !wd) return;
+  let seen = {}; try { seen = JSON.parse(localStorage.getItem(SEEN)) || {}; } catch {}
+  for (const al of list) {
+    const ev = eventsFor(al.kind, al.sym, comp, wd);
+    const had = seen[al.id];
+    const fresh = had ? ev.filter((e) => !had.includes(e.id)) : [];
+    for (const e of fresh.slice(0, 2)) fire(al, e.text);
+    seen[al.id] = [...(had || []), ...ev.map((e) => e.id)].filter((x, i, a) => a.indexOf(x) === i).slice(-150);
+  }
+  try { localStorage.setItem(SEEN, JSON.stringify(seen)); } catch {}
+}
+
 let started = false;
 export function startAlerts() {
   if (started) return; started = true;

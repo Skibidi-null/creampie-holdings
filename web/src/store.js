@@ -36,6 +36,9 @@ export const DEFAULT_INC = [
   ['other_in', 'Other income', '💰'],
 ].map(([id, name, icon]) => ({ id, name, icon }));
 
+// v2.1 notification kinds the user can switch off one by one
+export const NOTIFY_DEFAULT = { price: true, move: true, signal: true, news: true, insider: true, politician: true, volume: true };
+
 export const ACCOUNT_KINDS = { bank: 'Bank', savings: 'Savings', cash: 'Cash' };
 
 const blank = () => ({
@@ -61,6 +64,8 @@ const blank = () => ({
     cur: 'PLN', curSec: {}, mute: false, vibrate: true, risk: 'balanced', riskPct: 1, tax: 'PL',
     quiet: { on: true, from: 23, to: 7 }, autoLock: 60, sunday: true, fxFee: 0.15,
     cooling: { on: true, pct: 10, mins: 10 }, backupRemind: true, lastBackup: 0,
+    // v2.1: which kinds of notifications to get (all on by default)
+    notify: { ...NOTIFY_DEFAULT },
   },
   rates: { PLN: 1, USD: 0, EUR: 0, AED: 0, GBP: 0, INR: 0, at: 0 },
   markets: { list: [{ sym: '@GC.1', name: 'Gold' }, { sym: 'BTC-USD', name: 'Bitcoin' }, { sym: 'VUAA-GB', name: 'S&P 500 ETF (VUAA)' }, { sym: 'EURPLN=', name: 'EUR/PLN' }], alerts: {}, alertsOn: true },
@@ -96,6 +101,9 @@ export function migrate(d) {
   for (const k of ['accounts', 'txns', 'friends', 'recurring', 'goals', 'alerts', 'journal', 'calls', 'holdings', 'nwHist']) if (!Array.isArray(out[k])) out[k] = [];
   out.settings.quiet = { ...b.settings.quiet, ...(out.settings.quiet || {}) };
   out.settings.cooling = { ...b.settings.cooling, ...(out.settings.cooling || {}) };
+  out.settings.notify = { ...NOTIFY_DEFAULT, ...(out.settings.notify && typeof out.settings.notify === 'object' ? out.settings.notify : {}) };
+  if (!out.cats || !Array.isArray(out.cats.exp)) out.cats = { ...out.cats, exp: (out.cats && out.cats.exp) || DEFAULT_EXP };
+  if (!Array.isArray(out.cats.inc)) out.cats = { ...out.cats, inc: DEFAULT_INC };
   if (!out.settings.curSec || typeof out.settings.curSec !== 'object') out.settings.curSec = {};
   if (!Array.isArray(out.paper.pos)) out.paper.pos = [];
   if (!Array.isArray(out.paper.trades)) out.paper.trades = [];
@@ -175,6 +183,33 @@ export function upsertBuy(b) {
 }
 export function removeBuy(id) { set((s) => ({ ...s, gold: { ...s.gold, buys: s.gold.buys.filter((x) => x.id !== id) } })); }
 
+// ---------- places (accounts, card, cash) and categories: rename / add / hide ----------
+// IDs never change, so every old entry stays linked. Hidden ones only leave the pickers.
+export function renameAccount(id, name, icon) {
+  const nm = String(name || '').trim(); if (!nm) return;
+  if (id === CARD) { set((s) => ({ ...s, card: { ...s.card, name: nm } })); return; }
+  set((s) => ({ ...s, accounts: s.accounts.map((a) => (a.id === id ? { ...a, name: nm, ...(icon ? { icon } : {}) } : a)) }));
+}
+export function addAccount({ name, icon = '🏦', kind = 'bank', cur = 'PLN', opening = 0 }) {
+  const a = { id: uid(), name: String(name || '').trim() || 'Account', icon, kind, cur, opening };
+  set((s) => ({ ...s, accounts: [...s.accounts, a] }));
+  return a;
+}
+export function setAccountHidden(id, hidden) { set((s) => ({ ...s, accounts: s.accounts.map((a) => (a.id === id ? { ...a, hidden: !!hidden } : a)) })); }
+export const pickAccounts = (s, keep) => s.accounts.filter((a) => !a.hidden || a.id === keep);
+export function updateCat(id, ch, kind = 'exp') {
+  const c = { ...ch }; delete c.id;
+  if (c.name != null) { c.name = String(c.name).trim(); if (!c.name) delete c.name; }
+  set((s) => ({ ...s, cats: { ...s.cats, [kind]: s.cats[kind].map((x) => (x.id === id ? { ...x, ...c } : x)) } }));
+}
+export function addCat({ name, icon = '🏷️', group = 'Custom' }, kind = 'exp') {
+  const c = { id: 'c_' + uid(), name: String(name || '').trim(), icon, group, custom: true };
+  if (!c.name) return null;
+  set((s) => ({ ...s, cats: { ...s.cats, [kind]: [...s.cats[kind], c] } }));
+  return c;
+}
+export const pickCats = (s, keep, kind = 'exp') => s.cats[kind].filter((c) => !c.hidden || c.id === keep);
+
 // ---------- lookups ----------
 export const CARD = 'card';
 export const accountById = (s, id) => s.accounts.find((a) => a.id === id);
@@ -224,11 +259,11 @@ export function friendBalances(s) {
 export const txnPln = (s, t) => toPln(s, t.amt, curOf(s, t.t === 'inc' || t.t === 'fin' ? t.to : t.from));
 
 export function monthStats(s, ym) {
-  const r = { ym, income: 0, spend: 0, saved: 0, byCat: {}, card: 0, count: 0 };
+  const r = { ym, income: 0, spend: 0, saved: 0, byCat: {}, byFrom: {}, card: 0, count: 0 };
   for (const t of s.txns) {
     if (ymOf(t.date) !== ym) continue;
     const v = txnPln(s, t);
-    if (t.t === 'exp') { r.spend += v; r.byCat[t.cat] = (r.byCat[t.cat] || 0) + v; r.count++; if (t.from === CARD) r.card += v; }
+    if (t.t === 'exp') { r.spend += v; r.byCat[t.cat] = (r.byCat[t.cat] || 0) + v; const f = t.from || 'none'; r.byFrom[f] = (r.byFrom[f] || 0) + v; r.count++; if (t.from === CARD) r.card += v; }
     else if (t.t === 'inc') r.income += v;
     else if (t.t === 'xfer') {
       const toS = (accountById(s, t.to) || {}).kind === 'savings';

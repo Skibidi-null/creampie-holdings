@@ -9,14 +9,16 @@ import { nav } from './home.js';
 import { Icon } from './icons.js';
 import { drivers, outlook } from './market.js';
 import { OutlookCard, Signals, Drivers, Calendar, HistoryLessons, Guide, newsHistory, useMarketScreen } from './outlook.js';
+import { goldHint } from './goldHint.js';
+import { GoldStory, FedScenario } from './goldLearn.js';
 
-export function GoldScreen() {
+export function GoldScreen({ arg }) {
   const s = useStore();
   const lv = useLive();
   const hist = useHistory();
   const p = lv.price || priceNow();
   const [range, setRange] = useState('1M');
-  const [sheet, setSheet] = useState(null);
+  const [sheet, setSheet] = useState(arg === 'alerts' ? 'alerts' : null);
   const [news, setNews] = useState(null);
   useEffect(() => { fetchNews().then(setNews); }, []);
   const g = goldTotals(s, p);
@@ -32,10 +34,13 @@ export function GoldScreen() {
   const ago = lv.at ? Math.max(0, Math.round((Date.now() - lv.at) / 1000)) : null;
   const cheapest = [...seas].filter((x) => x.n).sort((a, b) => a.avg - b.avg).slice(0, 3);
   const goalG = s.gold.goalGrams;
-  const [tab, setTabS] = useState(() => sessionStorage.getItem('cp.goldtab') || 'today');
+  const TABS = ['today', 'drivers', 'events', 'history', 'learn'];
+  const [tab, setTabS] = useState(() => (TABS.includes(arg) ? arg : arg === 'news' ? 'today' : sessionStorage.getItem('cp.goldtab') || 'today'));
+  useEffect(() => { if (arg === 'news') setTimeout(() => { const el = document.getElementById('goldnews'); if (el) el.scrollIntoView(); }, 600); }, []);
   const setTab = (t) => { setTabS(t); try { sessionStorage.setItem('cp.goldtab', t); } catch {} };
   const mk = useMarketScreen();
   const olDir = useMemo(() => (Object.keys(mk.q).length > 3 ? outlook(drivers(), p).days.dir : null), [mk.ticks]);
+  const hint = useMemo(() => goldHint(s.gold.buys, p, sig, olDir), [s.gold.buys, Math.round((p || 0) * 2), sig, olDir]);
 
   return html`<div class="screen">
     <div class="top"><div class="grow"><div class="h-title">${T.nGold}</div><div class="hint">${T.goldLive}</div></div>
@@ -75,6 +80,18 @@ export function GoldScreen() {
       ${range === '1D' && series.pts.length < 5 && html`<div class="note" style="margin-top:8px">The 1-day chart builds while the app is open. Older ranges use the official NBP price.</div>`}
     </div>
 
+    <div class="sect"><span class="h-title">Good time to buy?</span><span class="hint">your buys + history</span></div>
+    <div class=${`signal ${hint.level === 'good' ? 'good' : hint.level === 'wait' ? 'wait' : 'ok'}`} style="margin-bottom:12px">
+      <b style="font-size:16px">${hint.title}</b>
+      ${hint.st && html`<div class="kv" style="margin-top:10px;font-size:13px">
+        <span>Your average cost (with shop premium)</span><span class="mono">${num(hint.st.avgPaid)} zł/g</span>
+        ${hint.st.avgMarket != null && html`<span>Average market price on your buy days</span><span class="mono">${num(hint.st.avgMarket)} zł/g</span>`}
+        <span>Today (live spot)</span><span class="mono">${p ? num(p) : '-'} zł/g</span>
+        <span>Your cheapest / dearest buy (market)</span><span class="mono">${num(hint.st.lowest)} / ${num(hint.st.highest)}</span>
+      </div>`}
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">${hint.reasons.map((r) => html`<div style="font-size:13px"><span class=${r.good ? 'up' : r.good === false ? 'down' : 'gold'}>${r.good ? '✔' : r.good === false ? '✖' : '●'}</span> ${r.text}</div>`)}</div>
+      <div class="note" style="margin-top:8px">${hint.method}</div>
+    </div>
     ${sig && html`<div class="sect"><span class="h-title">Buy timing</span><span class="hint">from zł price history</span></div><div class=${`signal ${sig.level}`} style="margin-bottom:12px">
       <div class="row between"><b style="font-size:16px">${sig.level === 'good' ? T.buyGood : sig.level === 'ok' ? T.buyOk : T.buyWait}</b></div>
       <div class="gauge"><i style=${{ left: `${clamp(100 - ((sig.score + 3) / 8) * 100, 3, 97)}%` }}></i></div>
@@ -116,8 +133,12 @@ export function GoldScreen() {
       })}
     </div>`}
 
-    <div class="sect"><span class="h-title">Gold news</span><button class="more" onClick=${() => nav('news')}>All news →</button></div>
-    <div class="card" style="padding:6px 14px"><${NewsList} news=${news} max=${3} /></div>
+    <div class="sect" id="goldnews"><span class="h-title">Gold news</span><button class="more" onClick=${() => nav('news')}>All news →</button></div>
+    <div class="card" style="padding:6px 14px"><${NewsList} news=${news} max=${4} /></div>
+    <div class="sect"><span class="h-title">Gold mining news</span></div>
+    <div class="card" style="padding:6px 14px">${!news ? html`<div class="empty" style="padding:16px">Loading news…</div>` : (news.mining || []).length ? news.mining.slice(0, 6).map((n) => html`<a class="news" href=${n.link} target="_blank" rel="noopener">
+      <div class="hint" style="margin-bottom:3px"><bdi>${n.source}</bdi> · ${agoStr(n.date)}</div><div style="font-weight:600;font-size:14px">${n.title}</div></a>`) : html`<div class="empty" style="padding:16px">No mining news in the last 2 days.</div>`}</div>
+    ${news && news.updated && html`<div class="srcline">News: Google News search results (gold, gold mining), updated ${agoStr(news.updated)} by the online job. Tags are automatic.</div>`}
 
 `}
     ${tab === 'drivers' && html`<${Drivers} />`}
@@ -149,7 +170,7 @@ export function GoldScreen() {
     </div>`}
 
 `}
-    ${tab === 'learn' && html`<${Guide} />`}
+    ${tab === 'learn' && html`<div class="sect"><span class="h-title">Fed scenario</span><span class="hint">history-based estimate</span></div><${FedScenario} /><div class="sect"><span class="h-title">Gold history</span></div><${GoldStory} /><${Guide} />`}
 
     ${sheet === 'alerts' && html`<${AlertSheet} onClose=${() => setSheet(null)} price=${p} />`}
     ${sheet && sheet.buy && html`<${BuySheet} buy=${sheet.buy} price=${p} onClose=${() => setSheet(null)} />`}

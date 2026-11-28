@@ -135,7 +135,9 @@ object WidgetKit {
                 val calls = w?.optJSONArray("calls") ?: JSONArray()
                 val picks = (Store.prefs(ctx).getString("w_$id", null) ?: "").split(",").filter { it.isNotBlank() }
                 val all = (0 until calls.length()).map { calls.getJSONObject(it) }
-                val chosen = (if (picks.isEmpty()) all.take(1) else picks.mapNotNull { p -> all.firstOrNull { it.optString("sym") == p } ?: JSONObject().put("sym", p).put("name", EXTRA_NAMES[p] ?: p) }).take(4)
+                val chosen = (if (picks.isEmpty()) all.take(1) else picks.mapNotNull { p -> all.firstOrNull { it.optString("sym") == p } ?: JSONObject().put("sym", p).put("name", EXTRA_NAMES[p] ?: p).also { o ->
+                    // not scored by the app: use the background technical score
+                    runCatching { JSONObject(Store.prefs(ctx).getString("s_$p", "{}")!!) }.getOrNull()?.takeIf { it.has("score") }?.let { o.put("score", it.getDouble("score")).put("v", it.optString("v")) } } }).take(4)
                 val c = chosen.firstOrNull()
                 route = if (c != null) "asset/" + java.net.URLEncoder.encode(c.optString("sym"), "UTF-8") else "advisor"
                 v.setViewVisibility(R.id.edit, if (cell) View.GONE else View.VISIBLE)

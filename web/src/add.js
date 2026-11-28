@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'preact/hooks';
 import { html, Sheet, Field, NumInput, Seg, toast, valid } from './ui.js';
-import { get, set, useStore, addTxn, updateTxn, deleteTxn, CARD, curOf, cardOwed, cardProjection, monthStats, catOf, friendBalances, dailyLimit } from './store.js';
+import { get, set, useStore, addTxn, updateTxn, deleteTxn, CARD, curOf, cardOwed, cardProjection, monthStats, catOf, friendBalances, dailyLimit, pickAccounts, pickCats } from './store.js';
+import { PlacesEditor, CatsEditor } from './manage.js';
+import { Icon } from './icons.js';
 import { T } from './copy.js';
 import { parseNum, today, uid, money, thisYm, vibrate } from './util.js';
 
@@ -27,11 +29,12 @@ function Amount({ value, onInput, cur = 'PLN', label }) {
   </div>`;
 }
 
-function PlacePicker({ s, value, onChange, card = true, none, noneLabel = 'No money moved' }) {
+function PlacePicker({ s, value, onChange, card = true, none, noneLabel = 'No money moved', onEdit }) {
   return html`<div class="chips">
-    ${s.accounts.map((a) => html`<button class=${`chip ${value === a.id ? 'on' : ''}`} onClick=${() => onChange(a.id)}>${a.icon || '🏦'} ${a.name}${a.cur !== 'PLN' ? ` · ${a.cur}` : ''}</button>`)}
+    ${pickAccounts(s, value).map((a) => html`<button class=${`chip ${value === a.id ? 'on' : ''}`} onClick=${() => onChange(a.id)}>${a.icon || '🏦'} ${a.name}${a.cur !== 'PLN' ? ` · ${a.cur}` : ''}</button>`)}
     ${card && s.card.on && html`<button class=${`chip ${value === CARD ? 'on' : ''}`} onClick=${() => onChange(CARD)}>💳 ${s.card.name}</button>`}
     ${none && html`<button class=${`chip ${value == null ? 'on' : ''}`} onClick=${() => onChange(null)}>✋ ${noneLabel}</button>`}
+    ${onEdit && html`<button class="chip editchip" onClick=${onEdit}>Rename or add</button>`}
   </div>`;
 }
 
@@ -80,15 +83,20 @@ function ExpenseForm({ s, edit, preset, done }) {
   const [from, setFrom] = useState(edit ? edit.from : lastUsed(s, 'exp', 'from', s.accounts[0] && s.accounts[0].id));
   const [date, setDate] = useState(edit ? edit.date : today());
   const [note, setNote] = useState(edit ? edit.note : preset.note || '');
+  const [detail, setDetail] = useState(edit ? edit.detail || '' : '');
+  const [manage, setManage] = useState(null); // 'places' | 'cats'
   const cats = useMemo(() => {
     // most used first
     const count = {};
     for (const t of s.txns) if (t.t === 'exp') count[t.cat] = (count[t.cat] || 0) + 1;
-    return [...s.cats.exp].sort((a, b) => (count[b.id] || 0) - (count[a.id] || 0));
-  }, [s.cats.exp]);
+    return [...pickCats(s, cat)].sort((a, b) => (count[b.id] || 0) - (count[a.id] || 0));
+  }, [s.cats.exp, manage]);
   const ok = valid(amt) && cat && from !== undefined;
+  if (manage === 'places') return html`<h3 style="margin-bottom:10px">Paid with</h3><${PlacesEditor} onDone=${() => setManage(null)} />`;
+  if (manage === 'cats') return html`<h3 style="margin-bottom:10px">Expense types</h3><${CatsEditor} onDone=${() => setManage(null)} />`;
   const save = () => {
     const data = { t: 'exp', amt: parseNum(amt), cat, from, date, note };
+    if (detail.trim()) data.detail = detail.trim(); else if (edit && edit.detail) data.detail = '';
     if (edit) { updateTxn(edit.id, data); toast('Updated', '✓'); } else { addTxn(data); warnAfterSpend(cat, from); }
     done();
   };
@@ -96,8 +104,10 @@ function ExpenseForm({ s, edit, preset, done }) {
     <${Amount} value=${amt} onInput=${setAmt} cur=${curOf(s, from)} label=${`${T.addExp} · ${curOf(s, from)}`} />
     <div class="catgrid" style="margin-bottom:14px">
       ${cats.map((c) => html`<button class=${`cat ${cat === c.id ? 'on' : ''}`} onClick=${() => { vibrate(); setCat(c.id); }}><span class="e">${c.icon}</span>${c.name}</button>`)}
+      <button class="cat editcat" onClick=${() => setManage('cats')}><span class="e"><${Icon} n="edit" size=${18} /></span>Edit types</button>
     </div>
-    <${Field} label="Paid with"><${PlacePicker} s=${s} value=${from} onChange=${setFrom} /><//>
+    <${Field} label="Type or detail (optional)"><input class="input" placeholder="e.g. kebab with friends, monthly pass, gift for mum" value=${detail} onInput=${(e) => setDetail(e.target.value)} /><//>
+    <${Field} label="Paid with"><${PlacePicker} s=${s} value=${from} onChange=${setFrom} onEdit=${() => setManage('places')} /><//>
     <${DateNote} ...${{ date, setDate, note, setNote }} />
     <${Footer} edit=${edit} ok=${ok} onSave=${(deleted) => (deleted ? done() : save())} />`;
 }

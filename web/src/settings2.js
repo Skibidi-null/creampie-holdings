@@ -4,7 +4,8 @@ import { html, Back, Sheet, Field, NumInput, Seg, Switch, toast, SettingRow } fr
 import { Icon } from './icons.js';
 import { useStore, get, set, patch, replaceAll, wipe, monthStats, catOf, curOf, txnPln, placeName, balance, toPln, cardOwed, friendBalances, ACCOUNT_KINDS } from './store.js';
 import { enablePush, isNative, isIOS, isStandalone, syncConfig } from './push.js';
-import { PinSheet, CatSheet } from './more.js';
+import { PinSheet } from './more.js';
+import { CatsSheet as CatSheet, PlacesSheet } from './manage.js';
 import { buildXlsx } from './xlsx.js';
 import { CURS, today, saveFile, niceDate, parseNum, thisYm, prevYm, ymOf } from './util.js';
 import { STYLES } from './advisor.js';
@@ -22,10 +23,11 @@ export function Settings() {
   const st = s.settings;
   const [pinSheet, setPinSheet] = useState(false);
   const [catSheet, setCatSheet] = useState(false);
+  const [placeSheet, setPlaceSheet] = useState(false);
   const [status, setStatus] = useState(null);
   const P = (o) => patch('settings', o);
   return html`<div class="screen stagger">
-    <${Back} title="Settings" hint="Creampie Holdings v2.0" onBack=${back} />
+    <${Back} title="Settings" hint="Creampie Holdings v2.1" onBack=${back} />
     <div class="sect"><span class="h-title">Currency</span></div>
     <div class="card">
       <${Field} label="Show all amounts in"><div class="seg small">${CURS.map((c) => html`<button class=${st.cur === c ? 'on' : ''} onClick=${() => { P({ cur: c }); feedback('tap'); }}>${c}</button>`)}</div><//>
@@ -75,15 +77,18 @@ export function Settings() {
       ${isNative() && html`<${SettingRow} title="App version" hint=${nativeVersion() || ''} onClick=${checkUpdate}><span class="ice">Check for update</span><//>`}
       <${SettingRow} title="Data health" hint="Status of every price and data source" onClick=${() => (location.hash = '#/health')}><span class="ice">Open</span><//>
       <${SettingRow} title="Backup" hint=${`Encrypted backup file. Last: ${st.lastBackup ? niceDate(typeof st.lastBackup === 'number' ? new Date(st.lastBackup).toISOString().slice(0, 10) : st.lastBackup) : 'never'}`} onClick=${() => (location.hash = '#/backup')}><span class="ice">Open</span><//>
-      <${SettingRow} title="Categories" hint="Add your own spending categories" onClick=${() => setCatSheet(true)}><span class="ice">Edit</span><//>
+      <${SettingRow} title="Expense types" hint="Rename, add your own, choose icons" onClick=${() => setCatSheet(true)}><span class="ice">Edit</span><//>
+      <${SettingRow} title="Paid with" hint="Rename cards, banks and cash, or add new ones" onClick=${() => setPlaceSheet(true)}><span class="ice">Edit</span><//>
+      <${SettingRow} title="Notifications" hint="Choose which kinds you get" onClick=${() => (location.hash = '#/notify')}><span class="ice">Open</span><//>
       <${SettingRow} title="Run setup again" hint="Balances, card, monthly limit" onClick=${() => (location.hash = '#/setup')}><span class="ice">Open</span><//>
       <${Field} label="Gold sell-back discount (%)"><${NumInput} value=${String(s.gold.sellSpread)} onInput=${(v) => patch('gold', { sellSpread: parseNum(v) || 0 })} /><//>
     </div>
     ${isIOS() && !isStandalone() && html`<div class="card"><b>Install on iPhone</b><div class="note" style="margin-top:6px">In Safari tap Share, then "Add to Home Screen". It opens full screen like a real app and can send you alerts.</div></div>`}
     <button class="btn danger block" onClick=${() => { if (confirm('Delete ALL data on this phone? This cannot be undone. Save a backup first.') && confirm('Are you sure? Everything will be deleted.')) { wipe(); toast('All data deleted'); location.hash = '#/home'; } }}>Delete all data</button>
-    <div class="disclaim">Creampie Holdings v2.0 · your data stays on this device (alert settings are sent encrypted).</div>
+    <div class="disclaim">Creampie Holdings v2.1 · your data stays on this device (alert settings are sent encrypted).</div>
     ${pinSheet && html`<${PinSheet} onClose=${() => setPinSheet(false)} />`}
     ${catSheet && html`<${CatSheet} onClose=${() => setCatSheet(false)} />`}
+    ${placeSheet && html`<${PlacesSheet} onClose=${() => setPlaceSheet(false)} />`}
   </div>`;
 }
 

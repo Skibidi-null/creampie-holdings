@@ -65,6 +65,32 @@ const spxRet = (m) => pchg(spx, m, 1);
 const crash = months.filter((m) => spxRet(m) != null && spxRet(m) <= -7).map((m) => ({ m, spx: r1(spxRet(m)), gold: r1(ret(at(m, -1), 1)), next3: r1(ret(m, 3)), next12: r1(ret(m, 12)) }));
 const bears = []; { let peak = null; for (const m of months) { const v = spx.get(m); if (!v) continue; if (!peak || v > peak.v) peak = { m, v }; else if (1 - v / peak.v >= 0.2 && !bears.find((b) => b.peak === peak.m)) bears.push({ peak: peak.m, hit20: m, gold: r1((gold.get(m) / gold.get(peak.m) - 1) * 100), next12: r1(ret(m, 12)) }); } }
 
+// Fed scenario: months where the Fed funds rate (monthly average) changed by about X over 2 months,
+// counted once per episode (the first month of that move). Wider stats incl. range p10/p90.
+function wide(list, horizons = [1, 3, 6, 12]) {
+  const out = { n: list.length, when: list };
+  for (const h of horizons) {
+    const xs = list.map((m) => ret(m, h)).filter((x) => x != null).sort((a, b) => a - b);
+    if (!xs.length) continue;
+    const q = (p) => xs[Math.min(xs.length - 1, Math.max(0, Math.round(p * (xs.length - 1))))];
+    out['h' + h] = { avg: r1(xs.reduce((s, x) => s + x, 0) / xs.length), med: r1(q(0.5)), up: Math.round((xs.filter((x) => x > 0).length / xs.length) * 100), n: xs.length, p10: r1(q(0.1)), p90: r1(q(0.9)), min: r1(xs[0]), max: r1(xs.at(-1)) };
+  }
+  return out;
+}
+const BUCKETS = { cut75: [-99, -0.625], cut50: [-0.625, -0.375], cut25: [-0.375, -0.125], hold: [-0.125, 0.125], hike25: [0.125, 0.375], hike50: [0.375, 0.625], hike75: [0.625, 99] };
+const fedMoves = {};
+for (const [k, [lo, hi]] of Object.entries(BUCKETS)) {
+  const inB = (m) => { const c = chg(ff, m, 2); return c != null && c > lo && c <= hi; };
+  const starts = months.filter((m, i) => inB(m) && (i === 0 || !inB(months[i - 1])));
+  fedMoves[k] = wide(starts);
+}
+// gold's return each calendar year (Dec to Dec; the first and the current year are partial)
+const yearsRet = [];
+for (const m of months) if (m.endsWith('-12') || m === months.at(-1)) {
+  const y = m.slice(0, 4); const prev = gold.get(`${+y - 1}-12`) || gold.get(months[0]);
+  yearsRet.push({ y: +y, ret: r1((gold.get(m) / prev - 1) * 100), end: Math.round(gold.get(m)), partial: !m.endsWith('-12') || +y === 1971 });
+}
+
 const gStart = gold.get(months[0]), gEnd = gold.get(months.at(-1)), yrs = (months.length - 1) / 12;
 const out = {
   built: new Date().toISOString().slice(0, 10), from: months[0], to: months.at(-1), years: Math.round(yrs),
@@ -86,6 +112,7 @@ const out = {
     hot: summary(months.filter((m) => (infl(m) ?? 0) >= 5)), low: summary(months.filter((m) => infl(m) != null && infl(m) < 2)),
     rising: summary(months.filter((m) => { const a = infl(at(m, -6)), b = infl(m); return a != null && b != null && b - a >= 1; })),
   },
+  fedMoves, fedNote: 'Fed funds effective rate, monthly average; a move = change over 2 months; first month of each move only', yearsRet,
   stocks: { bad: { ...summary(months.filter((m) => (spxRet(m) ?? 0) <= -4)), same: same((m) => (spxRet(m) ?? 0) <= -4) }, crash, bears },
 };
 fs.writeFileSync(new URL('../web/src/playbook.json', import.meta.url), JSON.stringify(out));

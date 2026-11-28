@@ -189,10 +189,43 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         if (als != null && als.length() > 0) {
             val st = try { JSONObject(prefs.getString("al2", "{}")) } catch (_: Exception) { JSONObject() }
             var n = 0
+            // public events for a ticker (insider trades, politicians' trades, company news) from the online job's files
+            var comp: JSONObject? = null; var wd: JSONObject? = null
+            fun events(kind: String, sym: String): List<Pair<String, String>> {
+                if (comp == null) comp = runCatching { JSONObject(get(SITE + "company.json?t=" + now / 600_000)) }.getOrNull() ?: JSONObject()
+                if (wd == null) wd = runCatching { JSONObject(get(SITE + "watchdog.json?t=" + now / 600_000)) }.getOrNull() ?: JSONObject()
+                val out = ArrayList<Pair<String, String>>()
+                val c = comp!!.optJSONObject("by")?.optJSONObject(sym)
+                when (kind) {
+                    "insider" -> {
+                        val rows = ArrayList<JSONObject>()
+                        c?.optJSONArray("ins")?.let { for (i in 0 until it.length()) rows += it.getJSONObject(i) }
+                        wd!!.optJSONObject("insiders")?.let { o -> for (k in listOf("buys", "sells")) o.optJSONArray(k)?.let { for (i in 0 until it.length()) it.getJSONObject(i).takeIf { r -> r.optString("sym") == sym }?.let { r -> rows += r } } }
+                        for (r in rows) out += ("${r.optString("filed")}|${r.optString("who")}|${r.optDouble("value")}") to String.format(java.util.Locale.US, "%s: insider %s $%,.0f (%s)", sym, if (r.optString("side") == "buy") "bought" else "sold", r.optDouble("value", 0.0), r.optString("who"))
+                    }
+                    "politician" -> for (k in listOf("house", "senate")) wd!!.optJSONObject(k)?.optJSONArray("trades")?.let { a -> for (i in 0 until a.length()) { val t = a.getJSONObject(i); if (t.optString("ticker") == sym) out += ("${t.optString("url")}|${t.optString("date")}|${t.optString("type")}|${t.optString("amount")}") to "$sym: ${t.optString("who")} ${if (t.optString("type").contains("buy")) "bought" else "sold"} ${t.optString("amount")}" } }
+                    "news" -> c?.optJSONArray("news")?.let { a -> for (i in 0 until a.length()) { val x = a.getJSONObject(i); val d = runCatching { java.time.Instant.parse(x.optString("d")).toEpochMilli() }.getOrDefault(0L); if (now - d < 12 * 3600_000L) out += x.optString("l") to "$sym news: ${x.optString("t")}" } }
+                }
+                return out
+            }
             for (i in 0 until als.length()) {
                 val al = als.getJSONObject(i)
                 val id = al.optString("id"); val sym = al.optString("sym"); val name = al.optString("name", sym); val kind = al.optString("kind")
                 val a = al.optDouble("a", 0.0).let { if (it.isNaN()) 0.0 else it }; val b = al.optDouble("b", 0.0).let { if (it.isNaN()) 0.0 else it }
+                if (kind == "insider" || kind == "politician" || kind == "news") {
+                    val s0 = st.optJSONObject(id) ?: JSONObject()
+                    val seen = (s0.optString("seen", "")).split("\n").filter { it.isNotEmpty() }.toMutableList()
+                    val ev = runCatching { events(kind, sym) }.getOrDefault(emptyList())
+                    val fresh = ev.filter { it.first !in seen }
+                    if (s0.optBoolean("init")) {
+                        val dk = "d_$today"; var cnt = s0.optInt(dk, 0)
+                        for (e in fresh.take(2)) if (cnt < (if (kind == "news") 3 else 5) && (!quiet || al.optBoolean("urgent"))) { Notifier.send(ctx, Notifier.CH_GOLD, 600 + (n++ % 60), if (kind == "news") "$name news" else if (kind == "insider") "$name insider trade" else "$name: politician trade", e.second, "asset/" + java.net.URLEncoder.encode(sym, "UTF-8")); cnt++ }
+                        s0.put(dk, cnt)
+                    }
+                    seen += fresh.map { it.first }
+                    s0.put("init", true).put("seen", seen.takeLast(150).joinToString("\n")); st.put(id, s0)
+                    continue
+                }
                 val p = px(sym) ?: continue
                 val s0 = st.optJSONObject(id) ?: JSONObject()
                 fun f(v: Double) = if (v >= 1) String.format(java.util.Locale.US, "%,.2f", v) else String.format(java.util.Locale.US, "%.6f", v)
@@ -217,7 +250,9 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                     else -> continue
                 }
                 val prev = s0.optInt("s", -1)
-                if (side == 1 && prev == 0 && !(al.optBoolean("once") && s0.optBoolean("done"))) {
+                // an alert set when the price was already past its level fires once right away (like the app)
+                val isNew = prev == -1 && al.optLong("made", 0L) > 0 && now - al.optLong("made", 0L) < 30 * 60_000L && kind != "leave"
+                if (side == 1 && (prev == 0 || isNew) && !(al.optBoolean("once") && s0.optBoolean("done"))) {
                     if (!quiet || al.optBoolean("urgent")) Notifier.send(ctx, Notifier.CH_GOLD, 600 + (n++ % 60), title, body, "asset/" + java.net.URLEncoder.encode(sym, "UTF-8"))
                     if (al.optBoolean("once")) s0.put("done", true)
                 }
@@ -233,6 +268,13 @@ class AlertWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
             w?.optJSONArray("watch")?.let { for (i in 0 until minOf(it.length(), 8)) syms += it.getJSONObject(i).optString("sym") }
             for ((k, v) in prefs.all) if (k.startsWith("w_") && v is String) syms += v.split(",").filter { it.isNotBlank() }
             ed.putLong("wUpdated", now)
+            // background technical score for every asset picked in a widget (Signal widgets show it)
+            val sty = cfg.optJSONObject("style"); val buyT = sty?.optInt("buy", 60) ?: 60; val sellT = sty?.optInt("sell", 40) ?: 40
+            for (sym in syms) runCatching {
+                if (now - (runCatching { JSONObject(prefs.getString("s_$sym", "{}")!!).optLong("at") }.getOrDefault(0L)) < 3600_000L) return@runCatching
+                val sc = TechScore.score(dailyBars(sym)) ?: return@runCatching
+                ed.putString("s_$sym", JSONObject().put("score", sc).put("v", if (sc >= buyT + 15) "Strong buy" else if (sc >= buyT) "Buy" else if (sc <= sellT - 15) "Strong sell" else if (sc <= sellT) "Sell" else "Hold").put("at", now).toString())
+            }
             for (sym in syms) { val q = quoteFull(sym) ?: continue; ed.putString("q_$sym", JSONObject().put("last", q.first).put("pct", q.second ?: JSONObject.NULL).put("at", now).toString()) }
         } catch (_: Exception) {}
 

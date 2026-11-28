@@ -7,10 +7,13 @@ import { thisYm, prevYm, nextYm, monthName, money, num, parseNum, niceDate, days
 
 const back = () => history.back();
 
-export function CategoryBreakdown({ s, ms, max = 8 }) {
+// by = 'cat' (where the money went) or 'from' (what it was paid with)
+const placeIcon = (s, id) => (id === CARD ? '💳' : id === 'none' ? '•' : (s.accounts.find((a) => a.id === id) || {}).icon || '🏦');
+const placeNm = (s, id) => (id === CARD ? s.card.name : id === 'none' ? 'Not set' : (s.accounts.find((a) => a.id === id) || { name: 'Removed account' }).name);
+export function CategoryBreakdown({ s, ms, max = 8, by = 'cat' }) {
   const [sel, setSel] = useState(-1);
   const [all, setAll] = useState(false);
-  const rows = Object.entries(ms.byCat).sort((a, b) => b[1] - a[1]);
+  const rows = Object.entries(by === 'from' ? ms.byFrom || {} : ms.byCat).sort((a, b) => b[1] - a[1]);
   if (!rows.length) return html`<${Empty} text=${T.empty} />`;
   const data = rows.slice(0, max).map(([id, v], i) => ({ id, v, color: PALETTE[i % PALETTE.length] }));
   const restIds = rows.slice(max).map((r) => r[0]);
@@ -18,8 +21,8 @@ export function CategoryBreakdown({ s, ms, max = 8 }) {
   if (rest) data.push({ id: 'rest', v: rest, color: '#555' });
   const d = sel >= 0 ? data[sel] : null;
   const pick = (i) => { setSel(i === sel ? -1 : i); setAll(false); };
-  const label = (id) => (id === 'rest' ? 'Other' : `${catOf(s, id).icon} ${catOf(s, id).name}`);
-  const short = (id) => { const n = id === 'rest' ? 'Other' : catOf(s, id).name; return (n.length > 13 ? n.slice(0, 12) + '…' : n).toUpperCase(); };
+  const label = (id) => (id === 'rest' ? 'Other' : by === 'from' ? `${placeIcon(s, id)} ${placeNm(s, id)}` : `${catOf(s, id).icon} ${catOf(s, id).name}`);
+  const short = (id) => { const n = id === 'rest' ? 'Other' : by === 'from' ? placeNm(s, id) : catOf(s, id).name; return (n.length > 13 ? n.slice(0, 12) + '…' : n).toUpperCase(); };
   const center = d ? [short(d.id), s.settings.privacy ? '••••' : num(d.v, 0)] : ['SPENT', s.settings.privacy ? '••••' : num(ms.spend, 0)];
   return html`<div>
     <div class="row" style="gap:14px;align-items:center">
@@ -27,15 +30,17 @@ export function CategoryBreakdown({ s, ms, max = 8 }) {
       <div class="legend grow">${data.map((x, i) => html`<div class="li" style=${{ cursor: 'pointer', opacity: sel >= 0 && sel !== i ? 0.45 : 1, fontWeight: sel === i ? 700 : '' }} onClick=${() => pick(i)}><i class="sw" style=${{ background: x.color }}></i><span class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label(x.id)}</span><span class="mono dim" style="font-size:12px">${Math.round((x.v / ms.spend) * 100)}%</span></div>`)}</div>
     </div>
     ${!d && html`<div class="hint" style="margin-top:8px;text-align:center">Tap a colour to see what is in it</div>`}
-    ${d && html`<${CatDetail} s=${s} ms=${ms} d=${d} ids=${d.id === 'rest' ? restIds : [d.id]} title=${label(d.id)} all=${all} setAll=${setAll} onClose=${() => setSel(-1)} />`}
+    ${d && html`<${CatDetail} s=${s} ms=${ms} d=${d} by=${by} ids=${d.id === 'rest' ? restIds : [d.id]} title=${label(d.id)} all=${all} setAll=${setAll} onClose=${() => setSel(-1)} />`}
   </div>`;
 }
 
-function CatDetail({ s, ms, d, ids, title, all, setAll, onClose }) {
+function CatDetail({ s, ms, d, ids, title, all, setAll, onClose, by = 'cat' }) {
   const ym = ms.ym;
-  const txns = s.txns.filter((t) => t.t === 'exp' && ymOf(t.date) === ym && ids.includes(t.cat)).sort((a, b) => txnPln(s, b) - txnPln(s, a));
+  const key = (t) => (by === 'from' ? t.from || 'none' : t.cat);
+  const txns = s.txns.filter((t) => t.t === 'exp' && ymOf(t.date) === ym && ids.includes(key(t))).sort((a, b) => txnPln(s, b) - txnPln(s, a));
   const prev = monthStats(s, prevYm(ym));
-  const before = ids.reduce((a, id) => a + (prev.byCat[id] || 0), 0);
+  const pm = by === 'from' ? prev.byFrom : prev.byCat;
+  const before = ids.reduce((a, id) => a + (pm[id] || 0), 0);
   const diff = d.v - before;
   const shown = all ? txns : txns.slice(0, 6);
   return html`<div style=${{ marginTop: '12px', borderTop: `2px solid ${d.color}`, paddingTop: '10px' }}>

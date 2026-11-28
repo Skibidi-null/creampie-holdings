@@ -11,7 +11,7 @@ import { STYLES, todaysCall } from './advisor.js';
 import { fullNetWorth } from './networth.js';
 import { A } from './assets.js';
 import { riskMeter } from './sessions.js';
-import { nextAlert, describe } from './alerts.js';
+import { nextAlert, describe, notifyOn } from './alerts.js';
 import { money, DISP } from './util.js';
 
 export const isNative = () => !!window.CPNative;
@@ -63,7 +63,7 @@ function config() {
     gold: { on: !!s.gold.alertsOn, below: s.gold.below || null, dropPct: s.gold.dropPct || null, news: !!s.gold.newsOn, signals: s.gold.signalsOn !== false },
     // v2 alerts (several per asset). v1 fields kept empty so older job versions stay quiet.
     markets: { on: s.markets.alertsOn !== false, alerts: [] },
-    alerts: s.markets.alertsOn === false ? [] : (s.alerts || []).filter((a) => a.on).slice(0, 60).map(({ id, sym, name, kind, a, b, pct, days, dir, once, urgent, last }) => ({ id, sym, name, kind, a, b, pct, days, dir, once, urgent, last })),
+    alerts: s.markets.alertsOn === false ? [] : (s.alerts || []).filter((a) => a.on && notifyOn(s, a.kind)).slice(0, 80).map(({ id, sym, name, kind, a, b, pct, days, dir, once, urgent, last, made }) => ({ id, sym, name, kind, a, b, pct, days, dir, once, urgent, last, made })),
     quiet: s.settings.quiet || null,
     style: (({ buy, sell }) => ({ buy, sell }))(STYLES[s.settings.risk] || STYLES.balanced),
     sunday: s.settings.sunday !== false ? weekly(s) : null,

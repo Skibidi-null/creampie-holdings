@@ -1,9 +1,10 @@
 import { useMemo, useState, useEffect } from 'preact/hooks';
 import { html, Money, Bar, toast } from './ui.js';
 import { useStore, patch, cardProjection, dailyLimit, monthStats, cardOwed, cashTotal, goldTotals, friendBalances, upcomingBills, catOf } from './store.js';
-import { useLive, priceNow, useHistory } from './gold.js';
+import { useLive, priceNow, useHistory, buySignal, OZ } from './gold.js';
+import { goldHint } from './goldHint.js';
 import { T } from './copy.js';
-import { thisYm, money, num, pct, niceDate, daysBetween, today, section, DISP, convert, CURS } from './util.js';
+import { thisYm, money, rawMoney, num, pct, niceDate, daysBetween, today, section, DISP, convert, CURS } from './util.js';
 import { TxnRow } from './activity.js';
 import { Icon } from './icons.js';
 import { HoloCard, Gauge, Spark } from './holo.js';
@@ -94,6 +95,8 @@ export function Home({ openAdd }) {
       ${ef && ef.low && call && call.verdict.dir > 0 && html`<div class="callout" style="margin-top:12px;font-size:12.5px">Your cash covers about ${ef.months.toFixed(1)} months of spending. Many people keep 3 to 6 months aside before investing more.</div>`}
     </div>
 
+    <${GoldCard} s=${s} lv=${lv} hist=${hist} p=${p} />
+
     <div class="minis">
       ${[['.SPX', 'S&P 500'], ['BTC-USD', 'Bitcoin'], ['EURPLN=', 'EUR/PLN']].map(([sym, nm]) => html`<${Mini} sym=${sym} nm=${nm} q=${a.q[sym]} />`)}
     </div>
@@ -132,6 +135,28 @@ export function Home({ openAdd }) {
     <div class="card" style="padding:6px 14px">
       ${recent.length ? recent.map((t) => html`<${TxnRow} t=${t} s=${s} />`) : html`<div class="empty">${T.empty}<div style="margin-top:12px"><button class="btn primary" onClick=${() => openAdd('exp')}>${T.addExp}</button></div></div>`}
     </div>
+  </div>`;
+}
+
+// gold "widget" inside the app: live price per gram and ounce in zl, day change, spark, buy hint
+export function GoldCard({ s, lv, hist, p }) {
+  const chg = lv.dayOpen && p ? ((p - lv.dayOpen) / lv.dayOpen) * 100 : null;
+  const pts = useMemo(() => { const xs = hist.slice(-30).map((x) => x[1]); if (p) xs.push(p); return xs; }, [hist.length, Math.round((p || 0) * 10)]);
+  const sig = useMemo(() => buySignal(hist, p, null), [hist.length, Math.round((p || 0) * 2)]);
+  const h = useMemo(() => goldHint(s.gold.buys, p, sig, null), [s.gold.buys, Math.round((p || 0) * 2), sig]);
+  const ago = lv.at ? Math.max(0, Math.round((Date.now() - lv.at) / 60000)) : null;
+  return html`<div class="card tap goldcard" onClick=${() => nav('gold')}>
+    <div class="row between"><span class="label"><span class=${`livedot ${lv.price && !lv.err ? '' : 'off'}`}></span>Gold · live</span><span class="mono ice" style="font-size:11.5px">Open</span></div>
+    <div class="row between" style="margin-top:8px;align-items:flex-end">
+      <div class="grow" style="min-width:0">
+        <div class="gp">${p ? rawMoney(p, "PLN") : '…'}<span style="font-size:13px;color:var(--dim);font-weight:400"> /g</span></div>
+        <div class="goz">${p ? rawMoney(p * OZ, 'PLN', 0) + '/oz' : ''}${lv.usdOz ? ` · $${num(lv.usdOz, 0)}` : ''}</div>
+        ${chg != null && html`<div class=${`mono ${chg >= 0 ? 'up' : 'down'}`} style="font-size:13px;margin-top:6px">${chg >= 0 ? '▲' : '▼'} ${num(Math.abs(p - lv.dayOpen))} zł (${pct(chg, 2)})</div><div class="hint" style="font-size:11px">today vs NBP yesterday</div>`}
+      </div>
+      <div style="width:104px;height:46px;flex:none;margin-left:8px"><${Spark} pts=${pts} w=${104} h=${46} color="#FFE36E" fill /></div>
+    </div>
+    <div class="hintline"><b class=${`lvl-${h.level}`}>${h.title}</b>${h.reasons[0] ? html`<div class="hint" style="margin-top:3px">${h.reasons[0].text}${h.reasons[1] ? ' · ' + h.reasons[1].text : ''}</div>` : ''}</div>
+    <div class="srcline" style="margin:8px 0 0">Spot: gold-api.com × NBP dollar rate${ago != null ? `, ${ago < 1 ? 'just now' : ago + ' min ago'}` : ''}. Spark: NBP daily price, 30 days. Hint from past prices, not advice.</div>
   </div>`;
 }
 

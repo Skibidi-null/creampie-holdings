@@ -23,6 +23,7 @@ import { Practice, Guard } from './trading.js';
 import { Screener, Earnings, Insiders, Backtest } from './research.js';
 import { T212 as T212S, useT212 as useT212S } from './t212.js';
 import { Home } from './home.js';
+import { WatchdogScreen, NotifyScreen } from './watchdog.js';
 import { Activity } from './activity.js';
 import { AddSheet } from './add.js';
 import { GoldScreen, NewsScreen } from './goldScreen.js';
@@ -163,8 +164,8 @@ function App() {
   const openAdd = (mode = 'exp') => setSheet({ mode });
   const screens = {
     home: () => html`<${Home} openAdd=${openAdd} />`,
-    activity: () => html`<${Activity} />`,
-    gold: () => html`<${GoldScreen} />`,
+    activity: () => html`<${Activity} arg=${r.arg} key=${r.arg || 'a'} />`,
+    gold: () => html`<${GoldScreen} arg=${r.arg} key=${r.arg || 'g'} />`,
     wealth: () => html`<${WealthTab} />`,
     news: () => html`<div class="screen"><${Back} title=${T.news} hint="Gold news & what it might mean" onBack=${() => history.back()} /><${NewsScreen} /></div>`,
     markets: () => html`<${Markets} />`,
@@ -181,6 +182,8 @@ function App() {
     practice: () => html`<${Practice} arg=${r.arg} key=${r.arg || 'p'} />`, guard: () => html`<${Guard} />`,
     screener: () => html`<${Screener} />`, earnings: () => html`<${Earnings} />`, insiders: () => html`<${Insiders} />`, backtest: () => html`<${Backtest} />`,
     health: () => html`<${Health} />`,
+    watchdog: () => html`<${WatchdogScreen} arg=${r.arg} key=${r.arg || 'w'} />`,
+    notify: () => html`<${NotifyScreen} />`,
     broker: () => html`<${Broker} />`,
     accounts: () => html`<${Accounts} />`,
     card: () => html`<${Card} />`,

@@ -12,6 +12,7 @@ import { useAnalysis } from './advisor.js';
 import { AlertSheet } from './alertsScreen.js';
 import { describe, updateAlert, KINDS } from './alerts.js';
 import { fearGreed } from './data.js';
+import { WatchSheet, CompanyPanel, isStock } from './watchdog.js';
 import { feedback } from './fx.js';
 import { pies as t212Pies, T212C, useT212, T212, setEnv, setRelay, saveCreds, forget, summary, positions, pendingOrders, cancelOrder, orderHistory, placeOrder, findInstrument, tickerToSym, T212Error } from './t212.js';
 import { num, parseNum, money as dispMoney, DISP } from './util.js';
@@ -172,10 +173,13 @@ export function Asset({ sym }) {
     ${isCrypto(sym) && html`<div class="card"><div class="row between" style="margin-bottom:8px"><span class="label">Market depth</span><span class="hint">±2% of price</span></div><${Depth} sym=${sym} /></div>
       <div class="stat3" style="margin-bottom:12px"><div><div class="l">24h high</div><div class="v">${q ? fmtPrice(q.hi, sym) : '-'}</div></div><div><div class="l">24h low</div><div class="v">${q ? fmtPrice(q.lo, sym) : '-'}</div></div><div><div class="l">Fear / Greed</div><div class=${`v ${fg ? (fg.v >= 55 ? 'gold' : fg.v <= 45 ? 'down' : '') : ''}`}>${fg ? `${fg.v} ${fg.label.split(' ').pop()}` : '-'}</div></div></div>`}
 
+    <button class=${`btn block ${als.some((x) => x.on) ? '' : 'holo'}`} style="margin-bottom:12px" onClick=${() => setSheet('watch')}><${Icon} n="bell" size=${17} /> ${als.some((x) => x.on) ? 'Watching. Add more alerts' : 'Watch: get notified'}</button>
+    ${isStock(sym) && html`<${CompanyPanel} sym=${sym} q=${q} />`}
+
     <${SignalPanel} sym=${sym} an=${an} canTrade=${!!inst} onTrade=${(side) => setSheet({ trade: side })} onAlert=${() => setSheet('alert')} />
 
     ${als.length > 0 && html`<div class="sect"><span class="h-title">Your alerts</span><button class="more" onClick=${() => go('alerts/' + encodeURIComponent(sym))}>Manage</button></div>
-      ${als.map((al) => html`<div class="alrow"><span class="cdot" style=${{ background: KINDS[al.kind].color }}></span><div class="grow"><div class="t1">${describe(al)}</div><div class="t2">${al.on ? 'active' : 'off'}</div></div></div>`)}`}
+      ${als.map((al) => html`<div class="alrow"><span class="cdot" style=${{ background: (KINDS[al.kind] || {}).color || '#fff' }}></span><div class="grow"><div class="t1">${describe(al)}</div><div class="t2">${al.on ? 'active' : 'off'}</div></div></div>`)}`}
 
     ${t.connected && inst === null && !isCrypto(sym) && !sym.startsWith('.') && html`<div class="note" style="margin:0 4px 12px">Trading 212 doesn't offer this listing through its API. Watching only.</div>`}
 
@@ -203,6 +207,7 @@ export function Asset({ sym }) {
       <a class="btn" href=${`https://news.google.com/search?q=${encodeURIComponent((isCrypto(sym) ? nameOf(sym) + ' crypto' : nameOf(sym) + ' stock'))}&hl=en`} target="_blank" rel="noopener">Latest news</a>
     </div>
     ${sheet === 'alert' && html`<${AlertSheet} sym=${sym} onClose=${() => setSheet(null)} />`}
+    ${sheet === 'watch' && html`<${WatchSheet} sym=${sym} px=${q && q.last} onClose=${() => setSheet(null)} />`}
     ${sheet && sheet.trade && html`<${TradeSheet} sym=${sym} side=${sheet.trade} inst=${inst} q=${q} pos=${pos} an=${an.res} onClose=${() => setSheet(null)} />`}
   </div>`;
 }

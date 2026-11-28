@@ -29,14 +29,14 @@ class WidgetConfig : Activity() {
         val scored = HashSet<String>()
         val calls = w?.optJSONArray("calls") ?: JSONArray(); for (i in 0 until calls.length()) calls.getJSONObject(i).let { items[it.optString("sym")] = it.optString("name"); scored += it.optString("sym") }
         val watch = w?.optJSONArray("watch") ?: JSONArray(); for (i in 0 until watch.length()) watch.getJSONObject(i).let { items.putIfAbsent(it.optString("sym"), it.optString("name")) }
-        if (kind != "signal") for ((k, v) in WidgetKit.EXTRA_NAMES) items.putIfAbsent(k, v)
+        for ((k, v) in WidgetKit.EXTRA_NAMES) items.putIfAbsent(k, v)
         val picked = (Store.prefs(this).getString("w_$id", null) ?: "").split(",").filter { it.isNotBlank() && items.containsKey(it) }.toMutableList()
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((20 * d).toInt(), (44 * d).toInt(), (20 * d).toInt(), (20 * d).toInt()); setBackgroundColor(0xFF040407.toInt()) }
         col.addView(TextView(this).apply { text = when (kind) { "signal" -> "Choose up to 4 signals"; "watch" -> "Choose your widget list"; else -> "Choose an asset" }; textSize = 22f; setTextColor(0xFFF4F5FA.toInt()); typeface = Typeface.DEFAULT_BOLD })
-        col.addView(TextView(this).apply { text = if (items.isEmpty()) "Open Creampie Holdings once so your assets are available here." else if (kind == "signal") "Scored assets from your watchlist. Add more in the app's Markets tab." else if (kind == "watch") "Tap in the order you want them shown. Tap again to remove." else "Any watched asset"; textSize = 13f; setTextColor(0xFF6E7190.toInt()); setPadding(0, (6 * d).toInt(), 0, (14 * d).toInt()) })
+        col.addView(TextView(this).apply { text = if (items.isEmpty()) "Open Creampie Holdings once so your assets are available here." else if (kind == "signal") "Any watched asset. Ones not on your watchlist get the technical score." else if (kind == "watch") "Tap in the order you want them shown. Tap again to remove." else "Any watched asset"; textSize = 13f; setTextColor(0xFF6E7190.toInt()); setPadding(0, (6 * d).toInt(), 0, (14 * d).toInt()) })
         val views = HashMap<String, TextView>()
         fun paint() { for ((sym, tv) in views) { val k = picked.indexOf(sym); val on = k >= 0
-            tv.text = (if (maxPick > 1 && on) "${k + 1}.  " else "") + (items[sym] ?: sym) + "   " + sym + if (kind == "signal" && sym !in scored) "  (no score yet)" else ""
+            tv.text = (if (maxPick > 1 && on) "${k + 1}.  " else "") + (items[sym] ?: sym) + "   " + sym + if (kind == "signal" && sym !in scored) "  (technical score)" else ""
             tv.background = GradientDrawable().apply { cornerRadius = 14 * d; setColor(if (on) 0x337A5CFF else 0x12FFFFFF); setStroke((1 * d).toInt(), if (on) 0xAAA794FF.toInt() else 0x1AFFFFFF) } } }
         fun save() {
             Store.prefs(this).edit().putString("w_$id", picked.joinToString(",")).apply()
