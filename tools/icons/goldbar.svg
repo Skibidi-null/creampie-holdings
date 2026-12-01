@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<!-- Creampie Holdings icon: a gold bar with a rising price line carved into it -->
+<defs>
+ <radialGradient id="bg" cx="0.5" cy="0.38" r="0.75"><stop offset="0" stop-color="#232A40"/><stop offset=".6" stop-color="#11141F"/><stop offset="1" stop-color="#07080D"/></radialGradient>
+ <radialGradient id="glow" cx="0.5" cy="0.62" r="0.5"><stop offset="0" stop-color="#F2C55C" stop-opacity=".28"/><stop offset="1" stop-color="#F2C55C" stop-opacity="0"/></radialGradient>
+ <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBDD7E"/><stop offset=".55" stop-color="#E3AE41"/><stop offset="1" stop-color="#C38A28"/></linearGradient>
+ <linearGradient id="top" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F5D06A"/><stop offset=".5" stop-color="#FFF3BF"/><stop offset="1" stop-color="#F0C556"/></linearGradient>
+ <linearGradient id="base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9C6A1C"/><stop offset="1" stop-color="#6E4810"/></linearGradient>
+ <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".45"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <clipPath id="face"><path d="M232 690 L332 450 L692 450 L792 690 Z"/></clipPath>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<g id="mark">
+ <ellipse cx="512" cy="640" rx="400" ry="300" fill="url(#glow)"/>
+ <path d="M232 690 L792 690 L792 744 L232 744 Z" fill="url(#base)"/>
+ <path d="M232 690 L332 450 L692 450 L792 690 Z" fill="url(#front)"/>
+ <path d="M332 450 L692 450 L652 380 L372 380 Z" fill="url(#top)"/>
+ <g clip-path="url(#face)"><rect x="380" y="300" width="60" height="520" fill="url(#shine)" transform="rotate(24 512 560)"/></g>
+ <!-- carved rising line: light lip under a dark groove -->
+ <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M330 646 L450 566 L540 606 L690 476 M630 476 L690 476 L690 536" stroke="#FFF1B8" stroke-opacity=".75" stroke-width="34" transform="translate(0 7)"/>
+  <path d="M330 646 L450 566 L540 606 L690 476 M630 476 L690 476 L690 536" stroke="#3A2708" stroke-width="34"/>
+ </g>
+ <path d="M372 380 L652 380 L692 450 L332 450 Z" fill="none" stroke="#FFF6D6" stroke-opacity=".5" stroke-width="4" stroke-linejoin="round"/>
+ <g transform="translate(722 292)" fill="#FFE7A0"><path d="M0 -44 C6 -8 8 -6 44 0 C8 6 6 8 0 44 C-6 8 -8 6 -44 0 C-8 -6 -6 -8 0 -44Z"/></g>
+ <circle cx="790" cy="364" r="11" fill="#FFE7A0" opacity=".8"/>
+</g>
+</svg>
